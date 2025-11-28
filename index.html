@@ -1,0 +1,636 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Chatbot - Fundación San José</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <main class="page" role="main">
+    <header class="topbar" role="banner">
+      <div class="logo" aria-hidden="true"></div>
+      <div class="brand-text">
+        <h1>Orientador Educación Superior San José</h1>
+        <p class="tag">Información sobre matrículas, pagos, materias y más</p>
+      </div>
+    </header>
+
+    <section class="chat-wrapper" aria-label="Chatbot de orientación">
+
+      <!-- LEFT PANEL -->
+      <aside class="info-panel" id="infoPanel" aria-hidden="false">
+        <div class="info-scroll">
+          <h2>Atajos rápidos</h2>
+
+          <div class="quick-buttons" id="quickButtons">
+            <button data-intent="matricula">Matrículas</button>
+            <button data-intent="pagos">Pagos y facturación</button>
+            <button data-intent="materias">Materias / Plan de estudios</button>
+            <button data-intent="horarios">Horarios</button>
+            <button data-intent="contacto">Contacto</button>
+          </div>
+
+          <h3 style="margin-top:12px;">Buscar FAQ</h3>
+          <input id="faqSearch" type="search" placeholder="Busca: ej. requisitos, descuento, vencimiento" />
+
+          <div style="font-size:0.9rem; color:var(--muted); text-align:center; margin-top:8px;">
+            <div><strong>Valor crédito:</strong> <span id="officialCredit">262.683</span> COP</div>
+            <div><strong>Matrícula Tecnólogo:</strong> <span id="officialTecnologo">3.143.737</span> COP</div>
+            <div><strong>Matrícula Profesional:</strong> <span id="officialProfesional">4.142.567</span> COP</div>
+          </div>
+
+          <div class="programs-list" id="programsList" aria-live="polite" aria-atomic="true" style="margin-top:12px;"></div>
+
+          <div class="contact-card" id="contactCard">
+            <h4>Contacto</h4>
+            <p><strong>Teléfono:</strong> (601) 347 0000</p>
+            <p><strong>Email:</strong> admisiones@fsanjose.edu.co</p>
+            <p><strong>Dirección:</strong> Av. Caracas #63 - Bogotá, Colombia</p>
+            <p style="margin-top:8px; font-size:0.85rem; color:var(--muted)"><em>Valores consultados en el sitio institucional — Derechos Pecuniarios 2025.</em></p>
+          </div>
+
+          <div class="quick-form" style="margin-top:12px;">
+            <label style="font-weight:700;">Solicitud rápida / Presupuesto</label>
+            <input id="qNombre" placeholder="Nombre completo" />
+            <input id="qEmail" placeholder="Correo electrónico" />
+            <select id="qPrograma"><option value="">Selecciona programa</option></select>
+            <div style="display:flex; gap:8px;">
+              <input id="qCredits" type="number" min="1" placeholder="Créditos a matricular" style="flex:1;" />
+              <select id="qDiscount" style="width:140px;">
+                <option value="0">Sin descuento</option>
+                <option value="0.05">5% pronto pago</option>
+                <option value="0.1">10% convenio</option>
+              </select>
+            </div>
+            <button id="qSend">Calcular y enviar</button>
+            <div id="qResult" style="font-size:0.9rem; color:var(--muted); margin-top:6px;"></div>
+          </div>
+
+        </div>
+      </aside>
+
+      <!-- CHAT AREA -->
+      <section class="chat-area" role="region" aria-live="polite">
+        <div id="messages" class="messages" tabindex="0" aria-label="Mensajes del chat"></div>
+
+        <!-- Reiniciar chat (botón) -->
+        <button id="resetChat" class="reiniciar-btn">🔄 Reiniciar conversación</button>
+
+        <form id="chatForm" class="input-row" autocomplete="off" aria-label="Enviar mensaje">
+          <input id="userInput" type="text" placeholder="Escribe tu pregunta sobre matrículas, pagos, materias..." />
+          <button type="submit" id="sendBtn">Enviar</button>
+        </form>
+
+        <div class="suggestions" id="suggestions" aria-hidden="false" style="margin-top:10px;">
+          <button data-intent="requisitos_matricula">¿Requisitos de matrícula?</button>
+          <button data-intent="fechas_matricula">Fechas y plazos</button>
+          <button data-intent="formas_pago">Formas de pago</button>
+          <button data-intent="consultar_nota">Consultar notas</button>
+        </div>
+      </section>
+
+    </section>
+
+    <footer class="footer">
+      <small>Chatbot de orientación — Fundación de Educación Superior San José - Jhon Freddy Mosquera M</small>
+    </footer>
+  </main>
+
+  <!-- Modal -->
+  <div class="modal-backdrop" id="modalBackdrop" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="modal" role="document" aria-labelledby="modalTitle">
+      <header>
+        <h3 id="modalTitle">Detalle del programa</h3>
+        <button class="close-btn" id="modalClose" aria-label="Cerrar">✕</button>
+      </header>
+      <div id="modalBody" class="program-grid"></div>
+    </div>
+  </div>
+
+  <template id="msgTemplate">
+    <div class="msg">
+      <div class="bubble">
+        <p class="bubble-text"></p>
+        <time class="bubble-time" datetime=""></time>
+      </div>
+    </div>
+  </template>
+
+<script>
+/* =====================================================
+   Código JS - completo y funcional
+   - KB (base de conocimiento)
+   - PROGRAMS (catalogo)
+   - Render lista, modal, calculadora
+   - Chat (append, findIntent, submit)
+   - Reset conversation (limpia localStorage y muestra bienvenida)
+   - Guardado en localStorage
+   ===================================================== */
+
+/* -------------------------
+   Valores oficiales (2025)
+   ------------------------- */
+const OFFICIAL = {
+  creditValue: 262683,
+  matriculaTecnologo: 3143737,
+  matriculaProfesional: 4142567
+};
+
+/* -------------------------
+   Catálogo de programas
+   ------------------------- */
+const PROGRAMS = [
+  { id:"tec_sistemas", name:"Tecnología en Sistemas", modality:"Presencial / Semi-presencial", totalCredits:120, creditsPerSemester:18, costPerCredit: OFFICIAL.creditValue, description:"Tecnología orientada a desarrollo de software, redes y soporte técnico. Formación práctica con proyectos.", coreSubjects:["Programación I","Bases de Datos","Redes","Sistemas Operativos"], level:"Tecnólogo" },
+  { id:"ing_sistemas", name:"Ingeniería de Sistemas", modality:"Presencial", totalCredits:160, creditsPerSemester:20, costPerCredit: OFFICIAL.creditValue, description:"Formación profesional en análisis, diseño y desarrollo de sistemas, IA y gestión de proyectos.", coreSubjects:["Algoritmos","Estructuras de Datos","Inteligencia Artificial","Ingeniería de Software"], level:"Profesional" },
+  { id:"adm_empresarial", name:"Administración de Empresas", modality:"Presencial / Virtual", totalCredits:140, creditsPerSemester:18, costPerCredit: OFFICIAL.creditValue, description:"Formación en administración, finanzas y emprendimiento.", coreSubjects:["Contabilidad","Economía","Gestión Financiera","Marketing"], level:"Profesional" },
+  { id:"contaduria", name:"Contaduría Pública", modality:"Presencial", totalCredits:145, creditsPerSemester:18, costPerCredit: OFFICIAL.creditValue, description:"Formación en contabilidad, auditoría y control financiero.", coreSubjects:["Contabilidad Financiera","Auditoría","Normas Internacionales"], level:"Profesional" }
+];
+
+/* -------------------------
+   Base de conocimiento (KB)
+   ------------------------- */
+const KB = {
+  "matricula": {
+    title: "Matrículas",
+    answer: `Para matricularte en la Fundación San José debes:
+1. Verificar requisitos según el programa.
+2. Realizar registro en línea en la plataforma de admisiones.
+3. Pagar el derecho de inscripción (si aplica).
+4. Entregar documentos en la oficina de admisiones o subirlos en la plataforma.
+Valores oficiales 2025: Matricula Nivel Tecnólogo: ${formatNumber(OFFICIAL.matriculaTecnologo)} COP. Matricula Nivel Profesional: ${formatNumber(OFFICIAL.matriculaProfesional)} COP.`
+  },
+
+  "requisitos_matricula": {
+    title: "Requisitos de matrícula",
+    answer: `Documentos comunes:
+- Fotocopia del diploma de bachiller o acta de grado.
+- Documento de identidad (Cédula).
+- Certificados académicos.
+- Fotos tipo documento.
+- Comprobante de pago de matrícula o inscripción.`
+  },
+
+  "fechas_matricula": {
+    title: "Fechas y plazos",
+    answer: `Las fechas varían por semestre/jornada. Normalmente:
+- Apertura de inscripciones: 1 mes antes del inicio del semestre.
+- Cierre de matrícula ordinaria: 2 semanas antes del inicio.
+- Matrícula extraordinaria: durante la primera semana de clases (sujeto a disponibilidad).`
+  },
+
+  "pagos": {
+    title: "Pagos y facturación",
+    answer: `Formas de pago:
+- PSE (pagos en línea).
+- Transferencia o consignación a la cuenta bancaria de la Fundación.
+- Pago presencial en tesorería con tarjeta o efectivo.`
+  },
+
+  "formas_pago": {
+    title: "Formas de pago",
+    answer: `Aceptamos:
+- PSE (bancos certificados).
+- Transferencia a: BANCO Ejemplo, NIT 800000000, Cuenta Corriente 123456789.
+- Pago presencial en caja (sede principal).`
+  },
+
+  "materias": {
+    title: "Materias / Plan de estudios",
+    answer: `Dime el programa que te interesa y te doy un resumen del plan de estudios y las materias principales.`
+  },
+
+  "horarios": {
+    title: "Horarios",
+    answer: `Los horarios (jornada diurna, nocturna, fines de semana) se publican por facultad antes del inicio del semestre.`
+  },
+
+  "contacto": {
+    title: "Contacto",
+    answer: `Oficinas de Admisiones:
+- PBX: (601) 347 0000
+- Correo: admisiones@fsanjose.edu.co
+- Tesorería: tesoreria@fsanjose.edu.co`
+  },
+
+  "costo_credito": {
+    title: "Costo por crédito",
+    answer: `El valor oficial por crédito académico para 2025 es ${formatNumber(OFFICIAL.creditValue)} COP. Puedo calcular el costo por semestre según créditos matriculados.`
+  },
+
+  "list_programs": {
+    title: "Oferta académica",
+    answer: `Programas disponibles: ${PROGRAMS.map(p=>p.name).join(', ')}.`
+  },
+
+  "consultar_nota": {
+    title: "Consultar notas / certificados",
+    answer: `Para consultar notas o solicitar certificados:
+1. Accede al portal estudiantil con tu usuario.
+2. En la sección Académico -> Notas o Certificados solicita el documento.
+3. Si necesitas certificación oficial, escribe a registro@fsanjose.edu.co indicando tu nombre completo y número de identificación.`
+  },
+
+  "default": {
+    title: "No entendí",
+    answer: `Disculpa, no entendí tu pregunta exactamente. Puedes:
+- Usar los botones rápidos.
+- Escribir: "Requisitos matrícula", "Cómo pago la matrícula", "Plan de estudios [programa]".
+Si quieres hablar con un asesor, escribe "hablar con asesor".`
+  }
+};
+
+/* -------------------------
+   Helpers / DOM
+   ------------------------- */
+const messagesEl = document.getElementById('messages');
+const chatForm = document.getElementById('chatForm');
+const userInput = document.getElementById('userInput');
+const suggestions = document.getElementById('suggestions');
+const quickButtons = document.getElementById('quickButtons');
+const faqSearch = document.getElementById('faqSearch');
+const programsListEl = document.getElementById('programsList');
+
+const modalBackdrop = document.getElementById('modalBackdrop');
+const modalClose = document.getElementById('modalClose');
+const modalBody = document.getElementById('modalBody');
+const modalTitle = document.getElementById('modalTitle');
+
+/* Mostrar valores oficiales en panel */
+document.getElementById('officialCredit').textContent = formatNumber(OFFICIAL.creditValue);
+document.getElementById('officialTecnologo').textContent = formatNumber(OFFICIAL.matriculaTecnologo);
+document.getElementById('officialProfesional').textContent = formatNumber(OFFICIAL.matriculaProfesional);
+
+/* -------------------------
+   LocalStorage: historial
+   ------------------------- */
+function saveHistory() {
+  localStorage.setItem('chat_history', messagesEl.innerHTML);
+}
+function loadHistory() {
+  const hist = localStorage.getItem('chat_history');
+  if (hist) {
+    messagesEl.innerHTML = hist;
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+  }
+}
+
+/* -------------------------
+   appendMessage
+   ------------------------- */
+function appendMessage(text, who='bot') {
+  const wrapper = document.createElement('div');
+  wrapper.className = 'message ' + (who === 'user' ? 'from-user' : 'from-bot');
+
+  const bubble = document.createElement('div');
+  bubble.className = 'bubble';
+
+  const p = document.createElement('p');
+  p.className = 'bubble-text';
+  p.innerHTML = text.replace(/(?:\r\n|\r|\n)/g, '<br>');
+  bubble.appendChild(p);
+
+  const time = document.createElement('time');
+  time.className = 'bubble-time';
+  time.textContent = new Date().toLocaleTimeString();
+  bubble.appendChild(time);
+
+  wrapper.appendChild(bubble);
+  messagesEl.appendChild(wrapper);
+  messagesEl.scrollTop = messagesEl.scrollHeight;
+
+  saveHistory();
+}
+
+/* -------------------------
+   formatNumber helper
+   ------------------------- */
+function formatNumber(n){ return Number(n).toLocaleString('es-CO'); }
+
+/* -------------------------
+   Intent detection
+   ------------------------- */
+function findIntent(text) {
+  if (!text) return null;
+  const t = text.toLowerCase().trim();
+
+  // detect program names
+  for (const p of PROGRAMS) {
+    if (t.includes(p.name.toLowerCase()) || t.includes(p.id.replace('_',' '))) return { type: 'program', id: p.id };
+  }
+
+  const keywords = [
+    {k: ["matricu","inscrip","registro"], id: "matricula"},
+    {k: ["requisit","documento","documentos"], id: "requisitos_matricula"},
+    {k: ["fecha","plazo","cuando","vencim"], id: "fechas_matricula"},
+    {k: ["pago","pagos","tesorer","valor","costo"], id: "pagos"},
+    {k: ["pse","transfer","consig"], id: "formas_pago"},
+    {k: ["materia","asignatura","plan de estudios","pensum","malla"], id: "materias"},
+    {k: ["horario","jornada"], id: "horarios"},
+    {k: ["contacto","teléfono","email","dirección"], id: "contacto"},
+    {k: ["nota","notas","certificado"], id: "consultar_nota"},
+    {k: ["tramite","homolog","reconocimiento"], id: "tramites"},
+    {k: ["asesor","hablar con asesor"], id: "contacto"}
+  ];
+
+  for (const entry of keywords) {
+    for (const kw of entry.k) {
+      if (t.includes(kw)) return { type: 'kb', id: entry.id };
+    }
+  }
+
+  // calcular costo pattern: "calcular 18" or "calcular 18 creditos"
+  const calcMatch = t.match(/(?:calcula|calcular|costo)\s*(?:de\s*)?(\d{1,3})\s*(?:cr|cred|creditos|créditos)?/i);
+  if (calcMatch) return { type: 'calc', credits: Number(calcMatch[1]) };
+
+  // fallback
+  return null;
+}
+
+/* -------------------------
+   bot reply
+   ------------------------- */
+function botReplyForIntent(intentObj, userText='') {
+  if (!intentObj) {
+    // try direct match in KB keys
+    for (const key in KB) {
+      if (key === 'default') continue;
+      if (userText.toLowerCase().includes(key.replace('_',' '))) return KB[key].answer;
+    }
+    return KB.default.answer;
+  }
+
+  if (intentObj.type === 'program') {
+    const p = PROGRAMS.find(x => x.id === intentObj.id);
+    if (!p) return KB.default.answer;
+    return [
+      `Programa: ${p.name}`,
+      `Nivel: ${p.level}`,
+      `Modalidad: ${p.modality}`,
+      `Créditos totales: ${p.totalCredits}`,
+      `Créditos por semestre (aprox): ${p.creditsPerSemester}`,
+      `Valor por crédito (oficial 2025): ${formatNumber(p.costPerCredit)} COP`,
+      ``,
+      `${p.description}`,
+      ``,
+      `Materias principales: ${p.coreSubjects.join(', ')}.`,
+      ``,
+      `Puedes abrir el detalle del programa en el panel izquierdo para calcular costos.`
+    ].join('\n');
+  }
+
+  if (intentObj.type === 'kb') {
+    return KB[intentObj.id] ? KB[intentObj.id].answer : KB.default.answer;
+  }
+
+  if (intentObj.type === 'calc') {
+    const credits = intentObj.credits || 0;
+    const base = credits * OFFICIAL.creditValue;
+    return `Costo estimado por ${credits} créditos: ${formatNumber(base)} COP (valor oficial por crédito: ${formatNumber(OFFICIAL.creditValue)} COP).`;
+  }
+
+  return KB.default.answer;
+}
+
+/* -------------------------
+   Render programs list
+   ------------------------- */
+function renderProgramsList() {
+  programsListEl.innerHTML = '';
+  const qSelect = document.getElementById('qPrograma');
+  if (qSelect) qSelect.innerHTML = '<option value="">Selecciona programa</option>';
+  for (const p of PROGRAMS) {
+    const el = document.createElement('button');
+    el.className = 'program-card';
+    el.type = 'button';
+    el.setAttribute('aria-label', `Ver detalles de ${p.name}`);
+    el.innerHTML = `<div><strong style="color:#07204a">${p.name}</strong><div class="meta">${p.modality} · ${p.totalCredits} cr. · ${p.level}</div></div><div class="meta">Ver</div>`;
+    el.addEventListener('click', ()=> openProgramModal(p.id));
+    programsListEl.appendChild(el);
+
+    if (qSelect) {
+      const opt = document.createElement('option');
+      opt.value = p.id;
+      opt.textContent = p.name;
+      qSelect.appendChild(opt);
+    }
+  }
+}
+
+/* -------------------------
+   Modal program detail
+   ------------------------- */
+function openProgramModal(id) {
+  const p = PROGRAMS.find(x => x.id === id);
+  if (!p) return;
+  modalTitle.textContent = p.name;
+  modalBody.innerHTML = `
+    <div>
+      <p class="program-meta"><strong>Modalidad:</strong> ${p.modality}</p>
+      <p class="program-meta"><strong>Nivel:</strong> ${p.level}</p>
+      <p class="program-meta"><strong>Créditos totales:</strong> ${p.totalCredits}</p>
+      <p style="margin-top:10px">${p.description}</p>
+
+      <h4 style="margin-top:12px; color:var(--primary)">Materias principales</h4>
+      <ul>${p.coreSubjects.map(s=>`<li>${s}</li>`).join('')}</ul>
+
+      <h4 style="margin-top:12px; color:var(--primary)">Calculadora de costo</h4>
+      <div>
+        <div class="calc-row">
+          <label for="creditsInput">Créditos a matricular</label>
+          <input id="creditsInput" type="number" min="1" max="${p.totalCredits}" value="${p.creditsPerSemester}" />
+        </div>
+        <div class="calc-row" style="margin-top:8px;">
+          <label for="discountSelect">Descuento</label>
+          <select id="discountSelect">
+            <option value="0">Sin descuento</option>
+            <option value="0.05">5% - pronto pago</option>
+            <option value="0.1">10% - convenio</option>
+          </select>
+        </div>
+        <div style="margin-top:10px;">
+          <button id="calcBtn" class="small-btn">Calcular costo</button>
+          <div id="calcResult" style="margin-top:8px; font-weight:600;"></div>
+        </div>
+        <div style="margin-top:12px; font-size:0.9rem; color:var(--muted)"><em>Valores oficiales 2025: valor crédito ${formatNumber(OFFICIAL.creditValue)} COP.</em></div>
+      </div>
+    </div>
+
+    <aside class="program-actions">
+      <div style="padding:10px; border-radius:10px; border:1px solid #eef4ff; background:#fbfcff;">
+        <div style="font-weight:600; color:var(--primary)">${formatNumber(p.costPerCredit)} COP</div>
+        <div style="font-size:0.9rem; color:var(--muted)">Precio por crédito (oficial 2025)</div>
+      </div>
+
+      <button class="small-btn" id="askProgramBtn">Enviar info al chat</button>
+      <button class="small-btn" id="openPlanBtn">Ver plan detallado (web)</button>
+    </aside>
+  `;
+
+  // listeners inside modal
+  document.getElementById('calcBtn').addEventListener('click', ()=> {
+    const credits = Number(document.getElementById('creditsInput').value) || p.creditsPerSemester;
+    const discount = Number(document.getElementById('discountSelect').value) || 0;
+    const base = credits * p.costPerCredit;
+    const final = Math.round(base * (1 - discount));
+    document.getElementById('calcResult').textContent = `Costo estimado: ${formatNumber(final)} COP (Descuento ${discount*100}%).`;
+  });
+
+  document.getElementById('askProgramBtn').addEventListener('click', ()=> {
+    appendMessage(`Solicito información del programa: ${p.name}`, 'user');
+    setTimeout(()=> appendMessage(botReplyForIntent({type:'program', id:p.id}), 'bot'), 300);
+    closeModal();
+  });
+
+  document.getElementById('openPlanBtn').addEventListener('click', ()=> {
+    appendMessage(`Solicito plan de estudios de ${p.name}`, 'user');
+    setTimeout(()=> appendMessage('Puedes descargar el plan de estudios desde la sección de programas en la web institucional.', 'bot'), 300);
+  });
+
+  modalBackdrop.style.display = 'flex';
+  modalBackdrop.setAttribute('aria-hidden','false');
+}
+
+function closeModal() { modalBackdrop.style.display = 'none'; modalBackdrop.setAttribute('aria-hidden','true'); }
+document.getElementById('modalClose').addEventListener('click', closeModal);
+modalBackdrop.addEventListener('click', (e)=> { if (e.target === modalBackdrop) closeModal(); });
+
+/* -------------------------
+   Initial welcome and load
+   ------------------------- */
+function welcomeMessage() {
+  appendMessage('¡Hola! Soy el orientador virtual de la Fundación San José. ¿En qué puedo ayudarte hoy? 😊');
+}
+
+window.addEventListener('load', ()=> {
+  renderProgramsList();
+  // load history if exists; otherwise welcome
+  if (localStorage.getItem('chat_history')) {
+    loadHistory();
+  } else {
+    welcomeMessage();
+  }
+});
+
+/* -------------------------
+   Chat form submit
+   ------------------------- */
+chatForm.addEventListener('submit', (e)=> {
+  e.preventDefault();
+  const text = userInput.value.trim();
+  if (!text) return;
+  appendMessage(text, 'user');
+  userInput.value = '';
+  setTimeout(()=> {
+    const intent = findIntent(text);
+    const reply = botReplyForIntent(intent, text);
+    appendMessage(reply, 'bot');
+  }, 420);
+});
+
+/* -------------------------
+   Quick buttons & suggestions
+   ------------------------- */
+quickButtons.addEventListener('click', (e)=> {
+  if (e.target.tagName === 'BUTTON') {
+    const intent = e.target.dataset.intent;
+    appendMessage(e.target.textContent, 'user');
+    setTimeout(()=> appendMessage(KB[intent]?.answer || KB.default.answer, 'bot'), 300);
+  }
+});
+
+suggestions.addEventListener('click', (e)=> {
+  if (e.target.tagName === 'BUTTON') {
+    const intent = e.target.dataset.intent;
+    appendMessage(e.target.textContent, 'user');
+    setTimeout(()=> appendMessage(KB[intent]?.answer || KB.default.answer, 'bot'), 300);
+  }
+});
+
+/* -------------------------
+   FAQ search
+   ------------------------- */
+faqSearch.addEventListener('input', (e)=> {
+  const q = e.target.value.trim().toLowerCase();
+  if (!q) return;
+  for (const p of PROGRAMS) {
+    if (p.name.toLowerCase().includes(q)) {
+      appendMessage(`Encontrado: ${p.name}`, 'bot');
+      appendMessage(botReplyForIntent({type:'program', id:p.id}, p.name), 'bot');
+      return;
+    }
+  }
+  for (const key in KB) {
+    if (key === 'default') continue;
+    const item = KB[key];
+    if (item.title.toLowerCase().includes(q) || item.answer.toLowerCase().includes(q)) {
+      appendMessage(`Resultado rápido: ${item.title}`, 'bot');
+      appendMessage(item.answer, 'bot');
+      return;
+    }
+  }
+  appendMessage('No se encontraron coincidencias rápidas. Prueba con el nombre exacto del programa o "calcular X créditos".', 'bot');
+});
+
+/* -------------------------
+   Quick form (qSend)
+   ------------------------- */
+document.getElementById('qSend').addEventListener('click', ()=> {
+  const name = document.getElementById('qNombre').value.trim();
+  const email = document.getElementById('qEmail').value.trim();
+  const progId = document.getElementById('qPrograma').value;
+  const credits = Number(document.getElementById('qCredits').value) || 0;
+  const discount = Number(document.getElementById('qDiscount').value) || 0;
+  const outEl = document.getElementById('qResult');
+
+  if (!name || !email || !progId || credits <= 0) {
+    outEl.textContent = 'Por favor completa nombre, correo, programa y créditos.';
+    outEl.style.color = 'crimson';
+    return;
+  }
+
+  const p = PROGRAMS.find(x=>x.id===progId);
+  const base = credits * p.costPerCredit;
+  const final = Math.round(base * (1 - discount));
+  outEl.style.color = 'inherit';
+  outEl.innerHTML = `Presupuesto estimado: <strong>${formatNumber(final)} COP</strong> (descuento ${discount*100}%). Enviando...`;
+
+  setTimeout(()=> {
+    appendMessage(`Solicitud de presupuesto enviada por ${name} (${email}) para ${p.name} - ${credits} créditos.`, 'user');
+    appendMessage(`Presupuesto estimado: ${formatNumber(final)} COP. Un asesor se comunicará al correo ${email}.`, 'bot');
+    outEl.innerHTML = `Solicitud enviada. Un asesor te contactará en ${email}.`;
+  }, 700);
+});
+
+/* -------------------------
+   Copy bubble text on click
+   ------------------------- */
+messagesEl.addEventListener('click', (e)=> {
+  const tgt = e.target.closest('.bubble');
+  if (!tgt) return;
+  const text = tgt.querySelector('.bubble-text')?.innerText || '';
+  if (!text) return;
+  navigator.clipboard?.writeText(text).then(()=> {
+    appendMessage('Texto copiado al portapapeles ✅', 'bot');
+  }).catch(()=> {});
+});
+
+/* -------------------------
+   Reset conversation (clear messages + localStorage + welcome)
+   ------------------------- */
+document.getElementById('resetChat').addEventListener('click', ()=> {
+  // clear DOM messages
+  messagesEl.innerHTML = '';
+  // clear localStorage history
+  localStorage.removeItem('chat_history');
+  // show welcome message again
+  welcomeMessage();
+});
+
+/* -------------------------
+   End of script
+   ------------------------- */
+</script>
+
+</body>
+</html>
